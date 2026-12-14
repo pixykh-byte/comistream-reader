@@ -503,13 +503,27 @@ class PreCache {
       if (success && this.isVisible(record.url) && this.view.ready &&
           (attempt.retry || !this.presentation?.ready)) this.onVisibleReady?.();
     };
-    image.onload = () => finish(true);
-    image.onerror = () => finish(false);
+    image.onload = () => { finish(true); this.checkErrorImage(record.url, image); };
+    image.onerror = () => {
+      finish(false);
+      // 400/500で返るエラー画像は読み込み失敗になるので、続けて失敗したときだけ種類を確かめるルン。
+      if (record.attempts >= 2) this.checkErrorImage(record.url, null);
+    };
     attempt.timer = setTimeout(() => finish(false, true), estimate.timeout);
     attempt.transfer = this.transferMeter.begin(record.url, !record.foreground);
     if (attempt.transfer) attempt.transfer.attempt = attempt;
     image.src = record.url;
     this.onChange?.();
+  }
+
+  // サーバーのエラー画像(620×877)を受け取ったとき(image が null なら読み込み失敗のとき)だけ、種類をヘッダーで確かめるルン。
+  // 本のキャッシュが消えていた(reload)なら、読書位置を保存して本を開き直すルン。
+  checkErrorImage(url, image) {
+    if (image && (image.naturalWidth !== 620 || image.naturalHeight !== 877)) return;
+    if (typeof fetch !== "function") return;
+    fetch(url, { method: "HEAD", credentials: "same-origin", cache: "no-store" }).then((response) => {
+      if (response.headers.get("X-Comistream-Page-Error") === "reload") window.handleReaderReloadRequired?.();
+    }).catch(() => {});
   }
 
   observeTransfer(request) {
@@ -2416,6 +2430,21 @@ async function toNextBook(nextlocation) {
     readerClosing = false;
     if (!navigating) preCaches.resume();
   }
+}
+
+// サーバーで本のキャッシュが消えていたとき、読書位置を保存して本を開き直すルン。
+// 開き直してもすぐまた起きるときは繰り返さないよう、1分に1回までにするルン。
+function handleReaderReloadRequired() {
+  const key = "comistream-reopen:" + baseFile;
+  try {
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last < 60000) return;
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch (error) {
+    return;
+  }
+  debugLog("Reader cache was lost on the server; reopening the book");
+  void toNextBook(location.href);
 }
 
 // 同じフォルダの次の本を開くルン(読書位置は toNextBook で保存するルン)。

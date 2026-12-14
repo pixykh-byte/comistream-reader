@@ -1830,7 +1830,29 @@ function outputPage($isFileout = false)
 ##### ファイル不整合時にキャッシュを消してユーザーにリロードを促す ############################################
 function deleteCacheDirAndReload()
 {
-    global $cacheDir, $file;
+    global $cacheDir, $file, $page;
+
+    // 本のキャッシュ(目次と本体)がそろっているなら、混み合いなどによる一時的な失敗として扱うルン。
+    // キャッシュは消さずに 503 を返し、リーダーの再試行で取り直してもらうルン。
+    // 同じページが10分以内に3回続けて失敗したら、従来どおりキャッシュを消して開き直してもらうルン。
+    $bookDir = $cacheDir . '/' . $file;
+    if (is_string($file) && $file !== '' && is_dir($bookDir) && is_file($bookDir . '/index')
+        && (is_file($bookDir . '/file') || is_link($bookDir . '/file'))) {
+        $marker = $bookDir . '/.retry_' . intval($page);
+        $count = (is_file($marker) && time() - (int)@filemtime($marker) < 600) ? (int)@file_get_contents($marker) : 0;
+        if ($count < 3) {
+            @file_put_contents($marker, (string)($count + 1));
+            writelog("WARNING deleteCacheDirAndReload() transient failure, client will retry (" . ($count + 1) . "/3): $bookDir page:$page");
+            if (!headers_sent()) {
+                header_remove('Content-type');
+                header('Cache-Control: no-store');
+                header('Retry-After: 2');
+                http_response_code(503);
+            }
+            exit(1);
+        }
+        @unlink($marker);
+    }
 
     // 画像開けないのでキャッシュ消してリロードが必要
     if (is_dir($cacheDir . '/' . $file)) {
@@ -2765,6 +2787,11 @@ function showReloadRequiredImg($imageType = 1)
         $filePath = __DIR__ . "/../theme/reload_required.png";
     }
     header("Content-type: image/png");
+    if (!headers_sent()) {
+        // エラー画像は保存させず、リーダーが「開き直しが必要」かを見分けられるように種類を付けるルン。
+        header('Cache-Control: no-store');
+        header('X-Comistream-Page-Error: ' . ($imageType == 2 ? 'broken' : ($imageType == 3 ? 'too-large' : 'reload')));
+    }
     // $themeDir = $conf["webRoot"] . "/theme";
     // $filePath = $themeDir . "/reload_required.png";
 
