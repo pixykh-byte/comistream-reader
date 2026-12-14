@@ -194,7 +194,8 @@ try {
     $is_404_mode = false;
     $document_root_real = realpath($document_root) ?: $document_root;
     $joined_path = $document_root . $request_path;
-    $parent_realpath = realpath(dirname($joined_path));
+    // トップ("/")は親がドキュメントルートの外になるので、ドキュメントルート自身を親として扱う
+    $parent_realpath = ($request_path === '/') ? $document_root_real : realpath(dirname($joined_path));
 
     if ($parent_realpath === false || strpos($parent_realpath, $document_root_real) !== 0) {
         http_response_code(404);
