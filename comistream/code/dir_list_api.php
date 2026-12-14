@@ -255,6 +255,8 @@ try {
         foreach ($items as $item) {
             if ($item === '.' || $item === '..') continue;
             if (strpos($item, '.') === 0) continue; // Skip hidden files
+            // トップではアプリ自身のフォルダ(theme など)を本の一覧に出さないルン。
+            if ($request_path === '/' && in_array($item, ['theme', 'cgi-bin'], true)) continue;
 
             $item_path = $physical_path . '/' . $item;
             $is_dir = is_dir($item_path);
