@@ -1046,6 +1046,16 @@ input[type="range"]::-moz-range-thumb {
   gap: 12px;
   margin: 16px 0;
 }
+.reader-end-actions .button[hidden],
+.reader-end-next-title[hidden] {
+  display: none;
+}
+.reader-end-next-title {
+  margin: -8px 0 12px;
+  font-size: 0.85em;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
 .reader-end-actions .button {
   float: none;
   min-height: 44px;

@@ -6427,6 +6427,7 @@ function initializeEpubEndNavigation() {
     let savedScrollLock = false;
     epubEndController = window.ComistreamEpubEnd.create({
         baseFile,
+        nextBookFile: appConfig.nextBookFile || '',
         publicDir: appConfig.publicDir || '',
         iconUrl: appConfig.bookIconUrl || '/theme/icons/book.png',
         readerUrl: window.location.href,

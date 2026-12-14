@@ -1453,7 +1453,10 @@ function showSuggestPanel() {
     });
   }
   panel.showModal();
-  document.getElementById("suggest-return")?.focus({ preventScroll: true });
+  // 次の本があれば、Enterですぐ続きを読めるように次の本へフォーカスするルン。
+  const nextButton = document.getElementById("suggest-next");
+  (nextButton && !nextButton.hidden ? nextButton : document.getElementById("suggest-return"))
+    ?.focus({ preventScroll: true });
   // EPUBと同じ演出を使い、本文復帰と一覧への終了は表示直後から操作できるルン。
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     suggestPanelAnimation = panel.animate([
@@ -2413,6 +2416,15 @@ async function toNextBook(nextlocation) {
     readerClosing = false;
     if (!navigating) preCaches.resume();
   }
+}
+
+// 同じフォルダの次の本を開くルン(読書位置は toNextBook で保存するルン)。
+function openNextBook() {
+  if (typeof nextBookFile !== "string" || !nextBookFile) return;
+  const nextUrl = new URL(location.pathname, location.origin);
+  // 空白は%20にして、PHPが保持するファイル名の+と区別するルン。
+  nextUrl.search = "file=" + encodeURIComponent(nextBookFile) + "&mode=open";
+  void toNextBook(nextUrl.href);
 }
 
 //続刊リストのURL作成

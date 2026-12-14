@@ -100,6 +100,7 @@ return [
     'epub_end_title' => '已到達最後一頁',
     'epub_end_back' => '返回列表',
     'epub_end_return' => '返回閱讀',
+    'reader_end_next' => '下一本',
     'epub_status_loading' => '載入中...',
     'epub_loading_opening' => '正在開啟 EPUB...',
     'epub_loading_fetching' => '正在載入 EPUB 資源...',

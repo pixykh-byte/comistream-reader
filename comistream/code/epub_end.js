@@ -37,6 +37,7 @@
         const list = doc.getElementById('epub-end-books');
         const returnButton = doc.getElementById('epub-end-return');
         const backButton = doc.getElementById('epub-end-back');
+        const nextButton = doc.getElementById('epub-end-next');
         let generation = 0;
         let restoreFocus = null;
         let request = null;
@@ -76,6 +77,20 @@
         });
         returnButton?.addEventListener('click', close);
         backButton?.addEventListener('click', () => { void options.onBack(); });
+        // 同じフォルダの次の本を開くルン。
+        const nextHref = (() => {
+            const relative = typeof options.nextBookFile === 'string' ? options.nextBookFile : '';
+            if (!relative || relative.split('/').some(part => part === '.' || part === '..')) return '';
+            const url = new URL(options.readerUrl);
+            url.hash = '';
+            // 空白は%20にして、PHPが保持するファイル名の+と区別するルン。
+            url.search = 'file=' + encodeURIComponent(relative) + '&mode=open';
+            return url.href;
+        })();
+        if (nextButton) {
+            nextButton.hidden = !nextHref;
+            nextButton.addEventListener('click', () => { if (nextHref) void options.onNavigate(nextHref); });
+        }
         // TOCと同じDel/Backspaceキーで一覧へ戻り、ボタンとTab操作はブラウザに任せるルン。
         panel?.addEventListener('keydown', event => {
             if (isOpen() && !event.defaultPrevented
@@ -94,7 +109,8 @@
             generation++;
             options.onOpen?.();
             panel.showModal();
-            returnButton?.focus({ preventScroll: true });
+            // 次の本があれば、Enterですぐ続きを読めるように次の本へフォーカスするルン。
+            (nextHref && nextButton ? nextButton : returnButton)?.focus({ preventScroll: true });
             if (!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches && panel.animate) {
                 animation = panel.animate([
                     { opacity: 0, transform: 'scale(0.85)' },

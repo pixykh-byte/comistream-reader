@@ -48,6 +48,33 @@ HTML;
 ##### ベースhtml出力 #####################################################################
 
 /**
+ * 同じフォルダにある次の本(名前の自然順)を、file パラメータと同じ形(共有ルートからの相対パス)で返すルン。
+ * 最後の本や、フォルダが読めないときは空文字ルン。
+ */
+function findNextBookFile(string $sharePath, string $relativeFile): string
+{
+    $relativeFile = ltrim(str_replace('\\', '/', $relativeFile), '/');
+    if ($sharePath === '' || $relativeFile === '' || in_array('..', explode('/', $relativeFile), true)) return '';
+    $dir = dirname(rtrim($sharePath, '/') . '/' . $relativeFile);
+    $current = basename($relativeFile);
+    $entries = @scandir($dir);
+    if ($entries === false) return '';
+    $books = [];
+    foreach ($entries as $name) {
+        if ($name === '' || $name[0] === '.') continue;
+        if (!preg_match('/\.(zip|cbz|rar|cbr|7z|cb7|pdf|epub)$/i', $name)) continue;
+        if (!is_file($dir . '/' . $name)) continue;
+        $books[] = $name;
+    }
+    usort($books, 'strnatcasecmp');
+    $index = array_search($current, $books, true);
+    if ($index === false || !isset($books[$index + 1])) return '';
+    $parent = dirname($relativeFile);
+    $parent = ($parent === '.' || $parent === '/' || $parent === '') ? '' : rtrim($parent, '/') . '/';
+    return $parent . $books[$index + 1];
+}
+
+/**
  * HTML生成関数 ルン！テストしやすいようにHTML文字列を返すルン！
  *
  * @return string 生成されたHTML文字列
@@ -59,6 +86,7 @@ function generateHTML()
         $escapedFile, $file, $size, $view_query, $global_preload_delay_ms, $publicDir, $pageTitle,
         $bookName, $contents, $split_button_class, $split_button_text, $pagemode_button_class, $pagemode_button_text;
     global $user, $readerMarkerCsrfToken;
+    global $openFile, $sharePath;
 
     // I18nインスタンスを取得
     $i18n = I18n::getInstance();
@@ -228,6 +256,13 @@ function generateHTML()
     $endBackLabel = htmlspecialchars($i18n->get('epub_end_back'), ENT_QUOTES, 'UTF-8');
     $endReturnLabel = htmlspecialchars($i18n->get('epub_end_return'), ENT_QUOTES, 'UTF-8');
     $endBookTitle = htmlspecialchars((string)$baseFile, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $endNextLabel = htmlspecialchars($i18n->get('reader_end_next'), ENT_QUOTES, 'UTF-8');
+    // 同じフォルダの次の本(無ければボタンを隠すルン)
+    // openPage()のあと $file はキャッシュのハッシュになるので、実ファイルのパスから共有ルートの相対パスを作るルン。
+    $nextBookFile = findNextBookFile((string)$sharePath, str_replace(rtrim((string)$sharePath, '/') . '/', '', (string)$openFile));
+    $nextBookJson = json_encode($nextBookFile, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    $nextBookTitle = htmlspecialchars(basename($nextBookFile), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $nextBookHidden = $nextBookFile === '' ? ' hidden' : '';
 
     // $pageTitleは既にget_book_title()内でエスケープ済みルン！
     // $bookNameはHTMLタグ（<small>、<a>など）を含む前提で処理されてるから、
@@ -364,6 +399,7 @@ function generateHTML()
         const global_preload_delay_ms = $preloadDelayJson;
         const publicDir = $publicDirJson;
         const themeDir = $themeDirJson;
+        const nextBookFile = $nextBookJson; // 同じフォルダの次の本(無ければ空)
         const readerMarkerConfig = {
             csrfToken: $readerMarkerCsrfJson,
             isGuest: $readerMarkerIsGuestJson,
@@ -461,9 +497,11 @@ function generateHTML()
     <h2 id="suggest-title">{$endTitle}</h2>
     <div id="suggest-book-title" class="reader-end-book-title">{$endBookTitle}</div>
     <div class="reader-end-actions">
+        <button id="suggest-next" class="button button-mode" type="button" onclick="openNextBook();" title="{$nextBookTitle}"{$nextBookHidden}>{$endNextLabel}</button>
         <button id="suggest-return" class="button button-mode" type="button" onclick="hideSuggestPanel();">{$endReturnLabel}</button>
         <button id="suggest-back" class="button button-close" type="button" onclick="backListPage();">{$endBackLabel}</button>
     </div>
+    <div id="suggest-next-title" class="reader-end-next-title"{$nextBookHidden}>{$endNextLabel}: {$nextBookTitle}</div>
     <div id="suggest-books" class="reader-end-books" hidden></div>
 </dialog>
 
@@ -529,7 +567,7 @@ function getEpubLoadingCoverUrl(string $coverRoot, string $publicFilePath): stri
 
 function generateEpubHTML(): string
 {
-    global $conf, $bookName, $escapedFile, $baseFile, $user, $readerMarkerCsrfToken;
+    global $conf, $bookName, $escapedFile, $baseFile, $user, $readerMarkerCsrfToken, $readerNextBookFile;
 
     $i18n = I18n::getInstance();
     if ($i18n === null) {
@@ -650,6 +688,7 @@ HTML;
         'packetSave' => $packetSave,
         'escapedFile' => (string)$escapedFile,
         'baseFile' => (string)$baseFile,
+        'nextBookFile' => (string)($readerNextBookFile ?? ''),
         'csrfToken' => (string)$readerMarkerCsrfToken,
         'isGuest' => $user === 'guest',
         'userKey' => hash('sha256', (string)$user),
@@ -812,6 +851,9 @@ HTML;
     $endTitle = htmlspecialchars($i18n->get('epub_end_title'), ENT_QUOTES, 'UTF-8');
     $endBackLabel = htmlspecialchars($i18n->get('epub_end_back'), ENT_QUOTES, 'UTF-8');
     $endReturnLabel = htmlspecialchars($i18n->get('epub_end_return'), ENT_QUOTES, 'UTF-8');
+    $endNextLabel = htmlspecialchars($i18n->get('reader_end_next'), ENT_QUOTES, 'UTF-8');
+    $nextBookTitle = htmlspecialchars(basename((string)($readerNextBookFile ?? '')), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $nextBookHidden = ((string)($readerNextBookFile ?? '')) === '' ? ' hidden' : '';
     $statusLoadingLabel = htmlspecialchars($i18n->get('epub_status_loading'), ENT_QUOTES, 'UTF-8');
     $altCloseButton = htmlspecialchars($i18n->get('alt_close_button'), ENT_QUOTES, 'UTF-8');
     $readerMarkersLabel = htmlspecialchars($i18n->get('reader_markers'), ENT_QUOTES, 'UTF-8');
@@ -1317,9 +1359,11 @@ HTML;
         <h2 id="epub-end-title">{$endTitle}</h2>
         <div id="epub-end-book-title" class="reader-end-book-title"></div>
         <div class="reader-end-actions">
+            <button id="epub-end-next" class="button button-mode" type="button" title="{$nextBookTitle}"{$nextBookHidden}>{$endNextLabel}</button>
             <button id="epub-end-return" class="button button-mode" type="button">{$endReturnLabel}</button>
             <button id="epub-end-back" class="button button-close" type="button">{$endBackLabel}</button>
         </div>
+        <div id="epub-end-next-title" class="reader-end-next-title"{$nextBookHidden}>{$endNextLabel}: {$nextBookTitle}</div>
         <div id="epub-end-books" class="reader-end-books" hidden></div>
     </dialog>
     {$inspectorHtml}

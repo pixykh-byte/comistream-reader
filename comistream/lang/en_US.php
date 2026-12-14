@@ -100,6 +100,7 @@ return [
     'epub_end_title' => 'End of book',
     'epub_end_back' => 'Back to list',
     'epub_end_return' => 'Back to reading',
+    'reader_end_next' => 'Next book',
     'epub_status_loading' => 'Loading...',
     'epub_loading_opening' => 'Opening EPUB...',
     'epub_loading_fetching' => 'Loading EPUB resources...',

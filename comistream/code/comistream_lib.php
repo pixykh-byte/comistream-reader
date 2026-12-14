@@ -6317,6 +6317,8 @@ function handleFoliateEpubOpen()
 
     $remotePath = urldecode(str_replace('+', '%2B', (string)$file));
     $localPath = resolveFileWithinBaseDirectory($sharePath, $remotePath);
+    // 巻末の「次の本」用に、同じフォルダの次の本を探しておくルン。
+    $GLOBALS['readerNextBookFile'] = findNextBookFile((string)$sharePath, $remotePath);
     if ($localPath === false || !is_readable($localPath)) {
         writelog("ERROR handleFoliateEpubOpen() invalid or unreadable EPUB path: {$remotePath}");
         errorExit('file_not_found');

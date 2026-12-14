@@ -100,6 +100,7 @@ return [
     'epub_end_title' => '最終ページです',
     'epub_end_back' => '一覧へ戻る',
     'epub_end_return' => '本文に戻る',
+    'reader_end_next' => '次の本',
     'epub_status_loading' => '読み込み中...',
     'epub_loading_opening' => 'EPUBを開いています...',
     'epub_loading_fetching' => 'EPUBリソースを読み込んでいます...',
