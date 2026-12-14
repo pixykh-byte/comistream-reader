@@ -134,7 +134,7 @@ COPY --from=tools /opt/comistream-tools/ /usr/local/
 
 RUN dnf update -y && \
     dnf install -y tar httpd php php-fpm php-gd php-pdo php-mbstring php-xml sqlite sqlite-devel zstd libzstd-devel ghostscript rsyslog-logrotate cronie cronie-anacron crontabs epel-release php-intl && \
-    dnf install -y b3sum php-zstd cifs-utils unzip ImageMagick libavif-devel poppler-utils fontconfig libX11 harfbuzz fribidi unrar fd-find mupdf-devel php-ffi && \
+    dnf install -y b3sum php-zstd cifs-utils unzip ImageMagick libavif-devel poppler-utils fontconfig libX11 harfbuzz fribidi unrar fd-find php-ffi && \
     dnf clean all && \
     useradd -m user && \
     ln -sf /usr/share/zoneinfo/Asia/Tokyo /etc/localtime && \

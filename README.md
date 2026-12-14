@@ -85,7 +85,7 @@ AlmaLinux9の例だと以下のコマンドを実行します。
    ```
    sudo dnf install -y tar httpd php php-gd sqlite-devel zstd libzstd-devel ghostscript rsyslog-logrotate cronie cronie-anacron crontabs epel-release
    sudo dnf config-manager --set-enabled crb
-   sudo dnf install -y b3sum php-zstd cifs-utils unzip ImageMagick libavif-devel poppler-utils fontconfig unrar fd-find mupdf-devel vips
+   sudo dnf install -y b3sum php-zstd cifs-utils unzip ImageMagick libavif-devel poppler-utils fontconfig unrar fd-find vips
    ```
 3. 追加で必要なツールをインストール：
 以下コマンドを展開してpathの切られてる/usr/local/bin/あたりにコピーします。
