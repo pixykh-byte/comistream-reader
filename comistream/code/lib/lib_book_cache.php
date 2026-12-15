@@ -44,6 +44,11 @@ function readerBookCacheRoot(string $root): string
     return $resolved;
 }
 
+/** 展開中などで、待たずにロックを取れなかったことを表すルン。 */
+class ReaderBookCacheBusyException extends RuntimeException
+{
+}
+
 function acquireReaderBookCacheLock(string $root, string $id, int $mode = LOCK_EX)
 {
     // 表紙バッチがopenPageとoutputPageを続けて呼んでも、同じロックを使うルン。
@@ -76,12 +81,28 @@ function acquireReaderBookCacheLock(string $root, string $id, int $mode = LOCK_E
         fclose($lock);
         throw new RuntimeException('Cannot set book cache lock permissions.');
     }
-    if (!flock($lock, $mode)) {
+    if (!flock($lock, $mode, $wouldBlock)) {
         fclose($lock);
+        // LOCK_NB で待たなかった場合は、呼び出し側で別の経路を選べるよう区別するルン。
+        if ($wouldBlock) throw new ReaderBookCacheBusyException('Book cache is busy.');
         throw new RuntimeException('Book cache is busy.');
     }
     $locks[$key] = $lock;
     return $lock;
+}
+
+/**
+ * ページ表示用の共有ロックを取るルン。$wait が false なら待たず、
+ * 展開などで占有中のときは false を返すルン。
+ */
+function acquireReaderPageLock(string $root, string $id, bool $wait = true): bool
+{
+    try {
+        acquireReaderBookCacheLock($root, $id, $wait ? LOCK_SH : LOCK_SH | LOCK_NB);
+    } catch (ReaderBookCacheBusyException $busy) {
+        return false;
+    }
+    return true;
 }
 
 function readReaderBookCacheRecord(string $directory): ?array

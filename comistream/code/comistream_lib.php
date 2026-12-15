@@ -1227,7 +1227,8 @@ function sendReaderPageCacheHeaders(bool $versioned): void
 function outputPage($isFileout = false)
 {
     global $view, $convert, $cacheDir, $file, $page, $size, $quality, $width, $als, $tempDir,
-        $cpdf, $unzip, $p7zip, $unrar, $fullsize_png_compress, $isPageSave, $position_int, $crop_split_view_parts, $conf, $dbh;
+        $cpdf, $unzip, $p7zip, $unrar, $fullsize_png_compress, $isPageSave, $position_int, $crop_split_view_parts, $conf, $dbh,
+        $readerPageUnlocked;
 
     $quality = normalizeImageQuality($quality);
 
@@ -1250,9 +1251,17 @@ function outputPage($isFileout = false)
     }
 
     $versionedPageUrl = false;
+    $readerPageUnlocked = false;
     if (isReaderBookCacheId($file)) {
         try {
-            acquireReaderBookCacheLock((string)$cacheDir, $file, LOCK_SH);
+            // 表紙バッチは従来どおり待つルン。
+            // 閲覧中は、裏で本を丸ごと展開している間も展開の終わりを待たずに
+            // アーカイブから1ページだけ取り出して返すルン。
+            // そのときは展開途中のキャッシュ画像は使わず、書き込みも削除もしないルン。
+            if (!acquireReaderPageLock((string)$cacheDir, $file, $isFileout)) {
+                $readerPageUnlocked = true;
+                writelog("DEBUG outputPage() book cache is busy, read the page from the archive. page:$page");
+            }
             // ロック待ちの間に削除・置換されたページは再読み込みへ戻すルン。
             $record = readReaderBookCacheRecord($bookCacheDirectory);
             $requestedGeneration = $_GET['cache_version'] ?? null;
@@ -1312,7 +1321,7 @@ function outputPage($isFileout = false)
     }
     $ext = trim($ext);
     // １ページ取得コマンド作成
-    $cachedPagePath = resolveReaderCacheFile($bookCacheDirectory, $pagefile);
+    $cachedPagePath = $readerPageUnlocked ? false : resolveReaderCacheFile($bookCacheDirectory, $pagefile);
     if ($cachedPagePath !== false) {
         // キャッシュファイルが存在する場合はそれを返す
         $pageInput = 'cat ' . escapeshellarg($cachedPagePath);
@@ -1479,7 +1488,7 @@ function outputPage($isFileout = false)
             }
         }
         // $isPageSave有効時は一度表示したページをキャッシュする
-        if ($isPageSave) {
+        if ($isPageSave && !$readerPageUnlocked) {
             $pageCachePath = resolveReaderCacheFile($bookCacheDirectory, $pagefile, true);
             if ($pageCachePath !== false) {
                 $pageInput .= ' | tee ' . escapeshellarg($pageCachePath) . ' ';
@@ -1830,7 +1839,20 @@ function outputPage($isFileout = false)
 ##### ファイル不整合時にキャッシュを消してユーザーにリロードを促す ############################################
 function deleteCacheDirAndReload()
 {
-    global $cacheDir, $file, $page;
+    global $cacheDir, $file, $page, $readerPageUnlocked;
+
+    if (!empty($readerPageUnlocked)) {
+        // 展開中にロックなしで読んだページは、展開側の作業を壊さないよう
+        // キャッシュを消さずに 503 を返し、展開後の再試行に任せるルン。
+        writelog("WARNING deleteCacheDirAndReload() page failed while the book cache is busy, client will retry: $cacheDir/$file page:$page");
+        if (!headers_sent()) {
+            header_remove('Content-type');
+            header('Cache-Control: no-store');
+            header('Retry-After: 2');
+            http_response_code(503);
+        }
+        exit(1);
+    }
 
     // 本のキャッシュ(目次と本体)がそろっているなら、混み合いなどによる一時的な失敗として扱うルン。
     // キャッシュは消さずに 503 を返し、リーダーの再試行で取り直してもらうルン。
